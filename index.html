@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<title>SKU 利润</title>
+<style>
+:root{
+  --bg:#f5f5f2; --card:#fff; --ink:#1c1c1a; --mute:#8a8a85; --line:#e6e5df;
+  --accent:#1f5eff; --accent-ink:#fff;
+  --good:#12805c; --bad:#c9302c; --warn:#a86400; --warn-bg:#fff4dc; --bad-bg:#fde8e7;
+  --price:#eef3ff; --cost:#fff6e8; --sim:#f0eefc;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#141413; --card:#1e1e1c; --ink:#f0efe9; --mute:#9a9992; --line:#33332f;
+    --accent:#6d93ff; --accent-ink:#0b1020;
+    --good:#4cc79a; --bad:#ff7a73; --warn:#f0b455; --warn-bg:#3a2e12; --bad-bg:#3b1a19;
+    --price:#1a2236; --cost:#2b2315; --sim:#232038;
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  padding:0 16px env(safe-area-inset-bottom)}
+.wrap{max-width:860px;margin:0 auto;padding:16px 0 64px}
+h1{font-size:22px;margin:0}
+h2{font-size:16px;margin:0 0 10px}
+a{color:var(--accent);text-decoration:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 14px}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button.danger{color:var(--bad)}
+button.link{border:0;background:none;padding:4px 6px;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+input,select{width:100%;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:9px 10px;min-width:0}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:0 0 auto}.row>.grow{flex:1 1 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+.mute{color:var(--mute)}
+.small{font-size:12.5px}
+.chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--line);margin-right:4px}
+.chip.bad{background:var(--bad-bg);color:var(--bad)}
+.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.back{display:inline-block;margin-bottom:8px}
+.list a.card{display:block;color:inherit}
+.list a.card.sku{display:grid}
+.list a.card:active{background:var(--bg)}
+.pname{font-weight:600;font-size:16px}
+/* 利润：金额大，利润率小而淡 */
+.profit{font-size:26px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.profit.neg{color:var(--bad)}
+.profit.pos{color:var(--ink)}
+.rate{font-size:12px;color:var(--mute);margin-top:2px;font-weight:400}
+.num{font-variant-numeric:tabular-nums}
+.sku{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px 12px;align-items:end}
+.sku .title{grid-column:1/-1}
+.sku .lbl{font-size:12px;color:var(--mute)}
+.sku .v{font-size:16px}
+.sku .room{grid-column:1/-1;font-size:12.5px}
+.sec{border-radius:12px;padding:14px;margin-bottom:14px;border:1px solid var(--line)}
+.sec.price{background:var(--price)}
+.sec.cost{background:var(--cost)}
+.sec.sim{background:var(--sim);border-style:dashed}
+.sec h2{display:flex;justify-content:space-between;align-items:center}
+.tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field label{display:block;font-size:12px;color:var(--mute);margin-bottom:3px}
+.item{display:grid;grid-template-columns:2fr 1fr .7fr auto;gap:6px;align-items:center;margin-bottom:6px}
+.item .url{grid-column:1/4}
+.item .sub{text-align:right;min-width:72px}
+.items-head{display:grid;grid-template-columns:2fr 1fr .7fr auto;gap:6px;font-size:12px;color:var(--mute);margin-bottom:4px}
+.cmp{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 14px;align-items:end;margin-top:12px}
+.cmp .h{font-size:12px;color:var(--mute)}
+.cmp .r{text-align:right}
+.pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pills button{padding:4px 10px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:9;max-width:90vw}
+.toast.err{background:var(--bad)}
+.login{max-width:320px;margin:20vh auto 0}
+.empty{text-align:center;padding:28px 0;color:var(--mute)}
+@media (max-width:560px){
+  .item{grid-template-columns:1fr 1fr;}
+  .item .name{grid-column:1/-1}
+  .item .url{grid-column:1/-1}
+  .items-head{display:none}
+  .item{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+}
+</style>
+<style>
+.sec .num.big{font-size:20px;font-weight:600}
+.note{font-size:12.5px;color:var(--mute)}
+.itrow{display:grid;grid-template-columns:2fr 1fr .6fr 1fr;gap:6px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.itrow:last-child{border-bottom:0}
+.itrow.h{font-size:12px;color:var(--mute);padding-top:0}
+.itrow .r{text-align:right}
+@media (max-width:560px){.itrow{grid-template-columns:2fr 1fr .6fr 1fr;font-size:14px}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<!--
+  ===== 数据区：以后只改这一块 =====
+  金额单位是“分”：69.90 元 写成 6990。
+  items 是采购明细，条数不限；url 可留空 ""。
+  price_cents = 当前电商售价；min_profit_cents = 最低利润（用于计算“最多还能降多少”，0 表示不限）。
+-->
+<script id="data" type="application/json">
+{
+ "min_profit_cents": 0,
+ "catalog": [
+  {
+   "id": "half21",
+   "name": "宠物丰衣足食套餐21件 半成",
+   "unit_cents": 780,
+   "url": ""
+  },
+  {
+   "id": "stereo21",
+   "name": "宠物丰衣足食套餐21件 立体",
+   "unit_cents": 1690,
+   "url": ""
+  },
+  {
+   "id": "ship",
+   "name": "运费（几件一起拍也只收一次）",
+   "unit_cents": 350,
+   "url": ""
+  },
+  {
+   "id": "gold5",
+   "name": "宠物专用金条（5根）",
+   "unit_cents": 190,
+   "url": ""
+  },
+  {
+   "id": "silver5",
+   "name": "宠物专用银条（5根）",
+   "unit_cents": 190,
+   "url": ""
+  },
+  {
+   "id": "snack8",
+   "name": "零食套餐（八件套）",
+   "unit_cents": 780,
+   "url": ""
+  },
+  {
+   "id": "villa",
+   "name": "宠物别墅",
+   "unit_cents": 990,
+   "url": ""
+  },
+  {
+   "id": "house",
+   "name": "宠物房子",
+   "unit_cents": 990,
+   "url": ""
+  },
+  {
+   "id": "cat_lux_hut",
+   "name": "纸扎祭祀-小猫豪华套餐【小木屋】",
+   "unit_cents": 2460,
+   "url": ""
+  },
+  {
+   "id": "dog_lux_hut",
+   "name": "纸扎祭祀-狗狗豪华套餐【小木屋】",
+   "unit_cents": 2460,
+   "url": ""
+  },
+  {
+   "id": "cat_lux_color",
+   "name": "纸扎祭祀-小猫豪华套餐【彩色房子】",
+   "unit_cents": 2460,
+   "url": ""
+  },
+  {
+   "id": "dog_lux_color",
+   "name": "纸扎祭祀-狗狗豪华套餐【彩色房子】",
+   "unit_cents": 2460,
+   "url": ""
+  },
+  {
+   "id": "cat_basic",
+   "name": "纸扎祭祀-小猫基础套餐",
+   "unit_cents": 1890,
+   "url": ""
+  },
+  {
+   "id": "dog_basic",
+   "name": "纸扎祭祀-狗狗基础套餐",
+   "unit_cents": 1890,
+   "url": ""
+  },
+  {
+   "id": "cat_normal",
+   "name": "纸扎祭祀-小猫普通套餐",
+   "unit_cents": 1290,
+   "url": ""
+  },
+  {
+   "id": "dog_normal",
+   "name": "纸扎祭祀-狗狗普通套餐",
+   "unit_cents": 1290,
+   "url": ""
+  }
+ ],
+ "products": [
+  {
+   "name": "21件告别套装",
+   "skus": [
+    {
+     "name": "心意手折款（自折半成品）",
+     "code": "",
+     "price_cents": 1690,
+     "items": [
+      {
+       "ref": "half21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "省心成品款（已折叠好 打开可烧）",
+     "code": "",
+     "price_cents": 2990,
+     "items": [
+      {
+       "ref": "stereo21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "金条寄思念（金条-5根）",
+     "code": "",
+     "price_cents": 990,
+     "items": [
+      {
+       "ref": "gold5",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "银条寄牵挂（银条-5根）",
+     "code": "",
+     "price_cents": 990,
+     "items": [
+      {
+       "ref": "silver5",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "宠爱圆满组合（立体成品+金条+银条）",
+     "code": "",
+     "price_cents": 3990,
+     "items": [
+      {
+       "ref": "stereo21",
+       "qty": 1
+      },
+      {
+       "ref": "gold5",
+       "qty": 1
+      },
+      {
+       "ref": "silver5",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "零食8件套+房子套装",
+   "skus": [
+    {
+     "name": "【多数人的选择】零食八件套+爱宠大别墅",
+     "code": "",
+     "price_cents": 3190,
+     "items": [
+      {
+       "ref": "snack8",
+       "qty": 1
+      },
+      {
+       "ref": "villa",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "【进阶优选之选】零食八件套+豪华两居室",
+     "code": "",
+     "price_cents": 3190,
+     "items": [
+      {
+       "ref": "snack8",
+       "qty": 1
+      },
+      {
+       "ref": "house",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "【高性价比之选】八件套仿真爱宠零食",
+     "code": "",
+     "price_cents": 1990,
+     "items": [
+      {
+       "ref": "snack8",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "【温馨双居优选】豪华两居室",
+     "code": "",
+     "price_cents": 1690,
+     "items": [
+      {
+       "ref": "house",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "【尊享旗舰之选】升级版爱宠大别墅",
+     "code": "",
+     "price_cents": 1690,
+     "items": [
+      {
+       "ref": "villa",
+       "qty": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "106件豪华套餐",
+   "skus": [
+    {
+     "name": "爱宠臻享豪华双房礼盒106件（猫咪款）",
+     "code": "",
+     "price_cents": 8290,
+     "items": [
+      {
+       "ref": "cat_lux_hut",
+       "qty": 1
+      },
+      {
+       "ref": "house",
+       "qty": 1
+      },
+      {
+       "ref": "half21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠臻享豪华双房礼盒106件（狗狗款）",
+     "code": "",
+     "price_cents": 8290,
+     "items": [
+      {
+       "ref": "dog_lux_hut",
+       "qty": 1
+      },
+      {
+       "ref": "house",
+       "qty": 1
+      },
+      {
+       "ref": "half21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠尊享别墅礼盒105件（猫咪款）",
+     "code": "",
+     "price_cents": 7290,
+     "items": [
+      {
+       "ref": "cat_lux_hut",
+       "qty": 1
+      },
+      {
+       "ref": "half21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠尊享别墅礼盒105件（狗狗款）",
+     "code": "",
+     "price_cents": 7290,
+     "items": [
+      {
+       "ref": "dog_lux_hut",
+       "qty": 1
+      },
+      {
+       "ref": "half21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠双居纪念礼盒84件（猫咪款）",
+     "code": "",
+     "price_cents": 4590,
+     "items": [
+      {
+       "ref": "cat_lux_color",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠双居纪念礼盒84件（狗狗款）",
+     "code": "",
+     "price_cents": 4590,
+     "items": [
+      {
+       "ref": "dog_lux_color",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠暖心零食套装30件（爱宠通用款）",
+     "code": "",
+     "price_cents": 5490,
+     "items": [
+      {
+       "ref": "snack8",
+       "qty": 1
+      },
+      {
+       "ref": "house",
+       "qty": 1
+      },
+      {
+       "ref": "half21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠珍藏纪念套装82件（猫咪款）",
+     "code": "",
+     "price_cents": 4990,
+     "items": [
+      {
+       "ref": "cat_basic",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠珍藏纪念套装82件（狗狗款）",
+     "code": "",
+     "price_cents": 4990,
+     "items": [
+      {
+       "ref": "dog_basic",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠丰享纪念礼盒96件（猫咪款）",
+     "code": "",
+     "price_cents": 4590,
+     "items": [
+      {
+       "ref": "cat_basic",
+       "qty": 1
+      },
+      {
+       "ref": "half21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠丰享纪念礼盒96件（狗狗款）",
+     "code": "",
+     "price_cents": 4590,
+     "items": [
+      {
+       "ref": "dog_basic",
+       "qty": 1
+      },
+      {
+       "ref": "half21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    },
+    {
+     "name": "爱宠双份生活用品套装21件（通用款-需自叠）",
+     "code": "",
+     "price_cents": 1690,
+     "items": [
+      {
+       "ref": "half21",
+       "qty": 1
+      },
+      {
+       "ref": "ship",
+       "qty": 1
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
+</script>
+
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const app = $("#app");
+
+/* 金额全程用整数“分”，避免小数误差 */
+function toCents(str) {
+  const t = String(str ?? "").trim().replace(/[¥￥,\s]/g, "");
+  if (!/^-?\d+(\.\d{1,2})?$/.test(t)) return null;
+  const neg = t[0] === "-";
+  const [a, b = ""] = t.replace("-", "").split(".");
+  const c = parseInt(a, 10) * 100 + parseInt((b + "00").slice(0, 2), 10);
+  return neg ? -c : c;
+}
+const plain = c => (c / 100).toFixed(2);
+const yuan = c => (c < 0 ? "-" : "") + "¥" + (Math.abs(c) / 100).toFixed(2);
+const rateOf = (profit, price) => price > 0 ? (profit / price * 100).toFixed(1) + "%" : "—";
+function profitBlock(profit, price, ok = true) {
+  if (!ok) return `<div class="profit mute">—</div><div class="rate">未填采购成本</div>`;
+  return `<div class="profit ${profit < 0 ? "neg" : "pos"}">${yuan(profit)}</div><div class="rate">利润率 ${rateOf(profit, price)}</div>`;
+}
+
+/* 数据整理：明细引用“采购商品库”，成本由库里的单价算出 */
+const catalog = DATA.catalog || [];
+const catMap = Object.fromEntries(catalog.map(c => [c.id, c]));
+const usage = {};   // 商品库 id -> 使用它的 SKU 列表
+const products = (DATA.products || []).map((p, pi) => ({
+  id: pi, name: p.name,
+  skus: (p.skus || []).map((k, ki) => {
+    const id = pi + "-" + ki;
+    const items = (k.items || []).map(i => {
+      if (i.ref) {
+        const c = catMap[i.ref];
+        (usage[i.ref] = usage[i.ref] || []).push({id, name: k.name, product: p.name, qty: i.qty});
+        return {name: c.name, unit_cents: c.unit_cents, qty: i.qty, url: c.url || "", ref: i.ref};
+      }
+      return i;
+    });
+    const cost = items.reduce((a, i) => a + i.unit_cents * i.qty, 0);
+    return {id, pid: pi, name: k.name, code: k.code || "", price: k.price_cents, items, cost, has: items.length > 0};
+  })
+}));
+const getSku = id => { for (const p of products) for (const k of p.skus) if (k.id === id) return k; };
+
+/* 最低利润：优先用本机设置，其次用数据里的默认值 */
+function getMin() {
+  try { const v = localStorage.getItem("minProfit"); if (v !== null && /^\d+$/.test(v)) return +v; } catch (e) {}
+  return DATA.min_profit_cents || 0;
+}
+function setMin(c) { try { localStorage.setItem("minProfit", String(c)); } catch (e) {} }
+
+window.addEventListener("hashchange", route);
+function route() {
+  const h = location.hash || "#/";
+  let m;
+  if (h === "#/catalog") return catalogView();
+  if ((m = h.match(/^#\/p\/(\d+)$/)) && products[+m[1]]) return productView(+m[1]);
+  if ((m = h.match(/^#\/s\/(\d+-\d+)$/)) && getSku(m[1])) return skuView(m[1]);
+  return homeView();
+}
+
+/* ---------- 首页 ---------- */
+function homeView() {
+  window.scrollTo(0, 0);
+  app.innerHTML = `
+    <div class="bar"><h1>商品</h1><a href="#/catalog">采购商品库 →</a></div>
+    <div class="card row">
+      <span class="grow small mute">最低利润（用于计算“最多还能降多少”，0 表示不限；只保存在这台设备上）</span>
+      <input id="mp" style="width:90px" inputmode="decimal" value="${plain(getMin())}">
+      <button id="mps">保存</button>
+    </div>
+    <div class="list">${products.length ? products.map(p => {
+      const costed = p.skus.filter(k => k.has), profits = costed.map(k => k.price - k.cost);
+      const loss = profits.filter(x => x < 0).length, un = p.skus.length - costed.length;
+      return `<a class="card" href="#/p/${p.id}">
+        <div class="pname">${esc(p.name)}</div>
+        <div class="small mute" style="margin:4px 0 6px">${p.skus.length} 个 SKU${profits.length ? ` · 最低利润 ${yuan(Math.min(...profits))}` : ""}</div>
+        ${loss ? `<span class="chip bad">${loss} 个亏损</span>` : ""}${un ? `<span class="chip warn">${un} 个未填成本</span>` : ""}
+      </a>`; }).join("") : `<div class="empty">还没有数据</div>`}
+    </div>`;
+  $("#mps").onclick = () => {
+    const c = toCents($("#mp").value);
+    if (c === null || c < 0) return alert("请输入正确金额");
+    setMin(c); homeView();
+  };
+}
+
+/* ---------- 采购商品库 ---------- */
+function catalogView() {
+  window.scrollTo(0, 0);
+  app.innerHTML = `
+    <a class="back" href="#/">← 全部商品</a>
+    <div class="bar"><h1>采购商品库</h1></div>
+    <div class="note" style="margin-bottom:12px">每个采购商品的单价只记在这里。某个进价变了，只改这一处，所有用到它的 SKU 的成本和利润都会自动跟着变。</div>
+    <div class="list">${catalog.map(c => { const u = usage[c.id] || []; return `
+      <div class="card">
+        <div class="row"><div class="grow"><div class="pname">${esc(c.name)}</div>
+          <div class="small mute">${u.length ? `被 ${u.length} 个 SKU 使用` : "暂未被使用"}</div></div>
+          <div class="num" style="font-size:20px;font-weight:600">${yuan(c.unit_cents)}</div></div>
+        ${u.length ? `<details style="margin-top:8px"><summary class="small mute" style="cursor:pointer">查看使用它的 SKU</summary>
+          ${u.map(x => `<div class="small" style="padding:4px 0"><a href="#/s/${x.id}">${esc(x.name)}</a> <span class="mute">· ${esc(x.product)}${x.qty > 1 ? " × " + x.qty : ""}</span></div>`).join("")}</details>` : ""}
+      </div>`; }).join("")}</div>`;
+}
+
+/* ---------- 商品页 ---------- */
+let sortKey = "id";
+function productView(pid) {
+  window.scrollTo(0, 0);
+  const p = products[pid], mp = getMin();
+  const calc = k => ({...k, profit: k.price - k.cost, rate: k.price > 0 ? (k.price - k.cost) / k.price : -Infinity, room: k.price - k.cost - mp});
+  const idx = k => +k.id.split("-")[1];
+  const sorts = {
+    id: [(a, b) => idx(a) - idx(b), "默认顺序"],
+    profit_desc: [(a, b) => b.profit - a.profit, "利润 高→低"],
+    profit_asc: [(a, b) => a.profit - b.profit, "利润 低→高"],
+    rate_desc: [(a, b) => b.rate - a.rate, "利润率 高→低"],
+    rate_asc: [(a, b) => a.rate - b.rate, "利润率 低→高"],
+    cost_desc: [(a, b) => b.cost - a.cost, "成本 高→低"],
+    price_desc: [(a, b) => b.price - a.price, "售价 高→低"],
+    room_desc: [(a, b) => b.room - a.room, "可降空间 大→小"],
+  };
+  const skus = p.skus.map(calc).sort(sorts[sortKey][0]);
+  app.innerHTML = `
+    <a class="back" href="#/">← 全部商品</a>
+    <div class="bar"><h1 style="word-break:break-all">${esc(p.name)}</h1></div>
+    <div class="row" style="margin-bottom:12px"><span class="small mute">排序</span>
+      <select id="so" class="grow">${Object.entries(sorts).map(([k, v]) => `<option value="${k}" ${k === sortKey ? "selected" : ""}>${v[1]}</option>`).join("")}</select></div>
+    <div class="list">${skus.length ? skus.map(k => `
+      <a class="card sku" href="#/s/${k.id}">
+        <div class="title"><span class="pname">${esc(k.name)}</span>${k.code ? ` <span class="small mute">${esc(k.code)}</span>` : ""}</div>
+        <div><div class="lbl">售价</div><div class="v num">${yuan(k.price)}</div></div>
+        <div><div class="lbl">采购成本</div><div class="v num">${k.has ? yuan(k.cost) : "—"}</div></div>
+        <div><div class="lbl">利润</div>${profitBlock(k.profit, k.price, k.has)}</div>
+        ${k.has ? `<div class="room small ${k.room < 0 ? "" : "mute"}">${k.room < 0
+          ? `<span class="chip bad">已低于最低利润 ${yuan(-k.room)}</span>` : `最多还能降 ${yuan(k.room)}`}</div>` : ""}
+      </a>`).join("") : `<div class="empty">这个商品下还没有 SKU</div>`}
+    </div>`;
+  $("#so").onchange = e => { sortKey = e.target.value; productView(pid); };
+}
+
+/* ---------- SKU 页：只读明细 + 降价模拟 ---------- */
+function skuView(id) {
+  window.scrollTo(0, 0);
+  const k = getSku(id), p = products[k.pid], minProfit = getMin();
+  const price = k.price, cost = k.cost, has = k.has;
+  let target = price;
+  app.innerHTML = `
+    <a class="back" href="#/p/${p.id}">← ${esc(p.name)}</a>
+    <div class="bar"><h1 style="word-break:break-all">${esc(k.name)}</h1></div>
+    <div class="sec" style="background:var(--card)"><div class="grid2">
+      <div><div class="small mute">当前售价</div><div class="num big">${yuan(price)}</div></div>
+      <div><div class="small mute">利润</div>${profitBlock(price - cost, price, has)}</div></div></div>
+
+    <div class="sec sim">
+      <h2>降价模拟 <span class="tag">仅预览 · 不会改动数据</span></h2>
+      <div class="grid2">
+        <div class="field"><label>准备降价（元）</label><input id="sd" inputmode="decimal" placeholder="0.00"></div>
+        <div class="field"><label>或 降价后目标售价（元）</label><input id="st" inputmode="decimal" value="${plain(price)}"></div>
+      </div>
+      <div class="pills" id="pills"></div>
+      <div class="cmp" id="cmp"></div>
+      <div class="row" style="margin-top:12px"><button id="reset">清空模拟</button></div>
+    </div>
+
+    <div class="sec cost">
+      <h2>采购明细 <span class="tag">成本</span></h2>
+      ${has ? `<div class="itrow h"><span>采购商品</span><span class="r">单价</span><span class="r">数量</span><span class="r">小计</span></div>` +
+        k.items.map(i => `<div class="itrow"><span>${esc(i.name)}${/^https?:\/\//i.test(i.url || "") ? ` <a class="small" href="${esc(i.url)}" target="_blank" rel="noopener noreferrer">链接</a>` : ""}</span>
+          <span class="r num">${yuan(i.unit_cents)}</span><span class="r num">× ${i.qty}</span><span class="r num">${yuan(i.unit_cents * i.qty)}</span></div>`).join("") +
+        `<div class="row" style="justify-content:flex-end;margin-top:8px"><span class="small mute">采购总成本</span><b class="num" style="font-size:18px">${yuan(cost)}</b></div>`
+      : `<div class="empty">这个 SKU 还没有采购明细</div>`}
+    </div>`;
+
+  function renderSim() {
+    const before = price - cost, after = target - cost;
+    const row = (l, a, b) => `<div class="h">${l}</div><div class="r num">${a}</div><div class="r num">${b}</div>`;
+    $("#cmp").innerHTML = `
+      <div></div><div class="h r">当前</div><div class="h r">降价后（模拟）</div>
+      ${row("售价", yuan(price), `<b>${yuan(target)}</b>`)}
+      ${row("采购成本", has ? yuan(cost) : "—", has ? yuan(cost) : "—")}
+      <div class="h">利润</div><div class="r">${profitBlock(before, price, has)}</div><div class="r">${profitBlock(after, target, has)}</div>
+      ${has ? row("利润变化", "", `<b style="color:${after - before < 0 ? "var(--bad)" : "var(--good)"}">${after - before >= 0 ? "+" : ""}${yuan(after - before)}</b>`) : ""}`;
+    const room = price - cost - minProfit;
+    $("#pills").innerHTML = (has ? `<span class="small mute" style="align-self:center">${room < 0 ? "已低于最低利润要求" : `最多还能降 ${yuan(room)}（最低可售价 ${yuan(cost + minProfit)}）`}</span>` : "")
+      + [100, 300, 500, 1000].map(c => `<button data-c="${c}">−${c / 100}</button>`).join("");
+    $("#pills").querySelectorAll("button").forEach(b => b.onclick = () => {
+      target = price - +b.dataset.c; $("#sd").value = plain(+b.dataset.c); $("#st").value = plain(target); renderSim();
+    });
+  }
+  $("#sd").oninput = () => { const c = toCents($("#sd").value || "0"); if (c === null) return; target = price - c; $("#st").value = plain(target); renderSim(); };
+  $("#st").oninput = () => { const c = toCents($("#st").value); if (c === null) return; target = c; $("#sd").value = plain(price - c); renderSim(); };
+  $("#reset").onclick = () => { target = price; $("#sd").value = ""; $("#st").value = plain(price); renderSim(); };
+  renderSim();
+}
+route();
+</script>
+</body>
+</html>
