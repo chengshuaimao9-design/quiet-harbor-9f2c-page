@@ -71,6 +71,8 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .field label{display:block;font-size:12px;color:var(--mute);margin-bottom:3px}
+.priceedit{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}
+.priceedit .field{flex:1 1 140px}
 .item{display:grid;grid-template-columns:2fr 1fr .7fr auto;gap:6px;align-items:center;margin-bottom:6px}
 .item .url{grid-column:1/4}
 .item .sub{text-align:right;min-width:72px}
@@ -80,7 +82,7 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .cmp .r{text-align:right}
 .pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .pills button{padding:4px 10px;font-size:13px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:9;max-width:90vw}
+.toast{display:none;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:9;max-width:90vw}
 .toast.err{background:var(--bad)}
 .login{max-width:320px;margin:20vh auto 0}
 .empty{text-align:center;padding:28px 0;color:var(--mute)}
@@ -99,7 +101,7 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 .itrow:last-child{border-bottom:0}
 .itrow.h{font-size:12px;color:var(--mute);padding-top:0}
 .itrow .r{text-align:right}
-@media (max-width:560px){.itrow{grid-template-columns:2fr 1fr .6fr 1fr;font-size:14px}}
+@media (max-width:560px){.itrow{grid-template-columns:2fr 1fr .6fr 1fr;font-size:14px}.priceedit .field{flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -806,7 +808,9 @@ const products = (DATA.products || []).map((p, pi) => ({
       return i;
     });
     const cost = items.reduce((a, i) => a + i.unit_cents * i.qty, 0);
-    return {id, pid: pi, name: k.name, code: k.code || "", price: k.price_cents, items, cost, has: items.length > 0};
+    const basePrice = k.price_cents, override = getPriceOverride(id);
+    const price = override === null ? basePrice : override;
+    return {id, pid: pi, name: k.name, code: k.code || "", price, basePrice, overridden: override !== null, items, cost, has: items.length > 0};
   })
 }));
 const getSku = id => { for (const p of products) for (const k of p.skus) if (k.id === id) return k; };
@@ -817,6 +821,29 @@ function getMin() {
   return DATA.min_profit_cents || 0;
 }
 function setMin(c) { try { localStorage.setItem("minProfit", String(c)); } catch (e) {} }
+
+/* 现售价格：在 SKU 页填写并保存，只存在本机浏览器；恢复原价即清除 */
+function getPriceOverride(id) {
+  try { const v = localStorage.getItem("priceOverride:" + id); if (v !== null && /^\d+$/.test(v) && +v > 0) return +v; } catch (e) {}
+  return null;
+}
+function setPriceOverride(id, cents) {
+  try { if (cents === null) localStorage.removeItem("priceOverride:" + id); else localStorage.setItem("priceOverride:" + id, String(cents)); } catch (e) {}
+}
+function applyPrice(id, cents) {
+  const k = getSku(id); if (!k) return;
+  if (cents === null || cents === k.basePrice) { setPriceOverride(id, null); k.price = k.basePrice; k.overridden = false; }
+  else { setPriceOverride(id, cents); k.price = cents; k.overridden = true; }
+}
+let toastTimer;
+function toast(msg, err = false) {
+  let el = $("#toast");
+  if (!el) { el = document.createElement("div"); el.id = "toast"; document.body.appendChild(el); }
+  el.className = "toast" + (err ? " err" : "");
+  el.textContent = msg; el.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.display = "none"; }, 1800);
+}
 
 window.addEventListener("hashchange", route);
 function route() {
@@ -841,10 +868,11 @@ function homeView() {
     <div class="list">${products.length ? products.map(p => {
       const costed = p.skus.filter(k => k.has), profits = costed.map(k => k.price - k.cost);
       const loss = profits.filter(x => x < 0).length, un = p.skus.length - costed.length;
+      const changed = p.skus.filter(k => k.overridden).length;
       return `<a class="card" href="#/p/${p.id}">
         <div class="pname">${esc(p.name)}</div>
         <div class="small mute" style="margin:4px 0 6px">${p.skus.length} 个 SKU${profits.length ? ` · 最低利润 ${yuan(Math.min(...profits))}` : ""}</div>
-        ${loss ? `<span class="chip bad">${loss} 个亏损</span>` : ""}${un ? `<span class="chip warn">${un} 个未填成本</span>` : ""}
+        ${loss ? `<span class="chip bad">${loss} 个亏损</span>` : ""}${un ? `<span class="chip warn">${un} 个未填成本</span>` : ""}${changed ? `<span class="chip warn">${changed} 个已改价</span>` : ""}
       </a>`; }).join("") : `<div class="empty">还没有数据</div>`}
     </div>`;
   $("#mps").onclick = () => {
@@ -896,8 +924,8 @@ function productView(pid) {
       <select id="so" class="grow">${Object.entries(sorts).map(([k, v]) => `<option value="${k}" ${k === sortKey ? "selected" : ""}>${v[1]}</option>`).join("")}</select></div>
     <div class="list">${skus.length ? skus.map(k => `
       <a class="card sku" href="#/s/${k.id}">
-        <div class="title"><span class="pname">${esc(k.name)}</span>${k.code ? ` <span class="small mute">${esc(k.code)}</span>` : ""}</div>
-        <div><div class="lbl">售价</div><div class="v num">${yuan(k.price)}</div></div>
+        <div class="title"><span class="pname">${esc(k.name)}</span>${k.code ? ` <span class="small mute">${esc(k.code)}</span>` : ""}${k.overridden ? ` <span class="chip warn">已改价</span>` : ""}</div>
+        <div><div class="lbl">售价</div><div class="v num">${yuan(k.price)}</div>${k.overridden ? `<div class="small mute num">原定 ${yuan(k.basePrice)}</div>` : ""}</div>
         <div><div class="lbl">采购成本</div><div class="v num">${k.has ? yuan(k.cost) : "—"}</div></div>
         <div><div class="lbl">利润</div>${profitBlock(k.profit, k.price, k.has)}</div>
         ${k.has ? `<div class="room small ${k.room < 0 ? "" : "mute"}">${k.room < 0
@@ -916,9 +944,18 @@ function skuView(id) {
   app.innerHTML = `
     <a class="back" href="#/p/${p.id}">← ${esc(p.name)}</a>
     <div class="bar"><h1 style="word-break:break-all">${esc(k.name)}</h1></div>
-    <div class="sec" style="background:var(--card)"><div class="grid2">
-      <div><div class="small mute">当前售价</div><div class="num big">${yuan(price)}</div></div>
-      <div><div class="small mute">利润</div>${profitBlock(price - cost, price, has)}</div></div></div>
+    <div class="sec" style="background:var(--card)">
+      <div class="grid2">
+        <div><div class="small mute">当前售价${k.overridden ? ` <span class="chip warn" style="margin-left:4px">已改价</span>` : ""}</div><div class="num big">${yuan(price)}</div>${k.overridden ? `<div class="small mute num">原定售价 ${yuan(k.basePrice)}</div>` : ""}</div>
+        <div><div class="small mute">利润</div>${profitBlock(price - cost, price, has)}</div>
+      </div>
+      <div class="priceedit">
+        <div class="field"><label>现在的售价（元）</label><input id="np" inputmode="decimal" value="${plain(price)}"></div>
+        <button id="nps" class="primary">保存</button>
+        <button id="npr" ${k.overridden ? "" : "disabled"}>恢复原定售价</button>
+      </div>
+      <div class="note" style="margin-top:6px">原定售价 ${yuan(k.basePrice)}；改价只保存在这台设备上，恢复后按原定售价计算。</div>
+    </div>
 
     <div class="sec sim">
       <h2>降价模拟 <span class="tag">仅预览 · 不会改动数据</span></h2>
@@ -959,6 +996,17 @@ function skuView(id) {
   $("#sd").oninput = () => { const c = toCents($("#sd").value || "0"); if (c === null) return; target = price - c; $("#st").value = plain(target); renderSim(); };
   $("#st").oninput = () => { const c = toCents($("#st").value); if (c === null) return; target = c; $("#sd").value = plain(price - c); renderSim(); };
   $("#reset").onclick = () => { target = price; $("#sd").value = ""; $("#st").value = plain(price); renderSim(); };
+  const savePrice = () => {
+    const c = toCents($("#np").value);
+    if (c === null || c <= 0) return alert("请输入正确的售价");
+    applyPrice(k.id, c);
+    const now = getSku(k.id);
+    skuView(id);
+    toast(now.overridden ? "已保存当前售价 " + yuan(now.price) : "已是原定售价");
+  };
+  $("#nps").onclick = savePrice;
+  $("#np").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); savePrice(); } };
+  $("#npr").onclick = () => { applyPrice(k.id, null); skuView(id); toast("已恢复原定售价 " + yuan(k.basePrice)); };
   renderSim();
 }
 route();
