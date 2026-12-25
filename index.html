@@ -96,6 +96,12 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 </style>
 <style>
 .sec .num.big{font-size:20px;font-weight:600}
+.sim summary{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:16px;font-weight:700;list-style:none;margin:-14px;padding:14px}
+.sim summary::-webkit-details-marker{display:none}
+.sim summary .tag{margin-left:auto}
+.sim summary .arrow{display:inline-block;transition:transform .15s}
+.sim[open] summary{margin-bottom:-4px}
+.sim[open] summary .arrow{transform:rotate(90deg)}
 .note{font-size:12.5px;color:var(--mute)}
 .itrow{display:grid;grid-template-columns:2fr 1fr .6fr 1fr;gap:6px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
 .itrow:last-child{border-bottom:0}
@@ -133,6 +139,12 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
    "id": "ship",
    "name": "运费（几件一起拍也只收一次）",
    "unit_cents": 350,
+   "url": ""
+  },
+  {
+   "id": "ship_extra",
+   "name": "运费（零食/房子/豪华套餐同一家，第2件起每件加收）",
+   "unit_cents": 400,
    "url": ""
   },
   {
@@ -372,6 +384,10 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
       {
        "ref": "villa",
        "qty": 1
+      },
+      {
+       "ref": "ship_extra",
+       "qty": 1
       }
      ]
     },
@@ -386,6 +402,10 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
       },
       {
        "ref": "house",
+       "qty": 1
+      },
+      {
+       "ref": "ship_extra",
        "qty": 1
       }
      ]
@@ -448,6 +468,10 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
       {
        "ref": "ship",
        "qty": 1
+      },
+      {
+       "ref": "ship_extra",
+       "qty": 1
       }
      ]
     },
@@ -470,6 +494,10 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
       },
       {
        "ref": "ship",
+       "qty": 1
+      },
+      {
+       "ref": "ship_extra",
        "qty": 1
       }
      ]
@@ -553,6 +581,10 @@ input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
       },
       {
        "ref": "ship",
+       "qty": 1
+      },
+      {
+       "ref": "ship_extra",
        "qty": 1
       }
      ]
@@ -957,17 +989,6 @@ function skuView(id) {
       <div class="note" style="margin-top:6px">原定售价 ${yuan(k.basePrice)}；改价只保存在这台设备上，恢复后按原定售价计算。</div>
     </div>
 
-    <div class="sec sim">
-      <h2>降价模拟 <span class="tag">仅预览 · 不会改动数据</span></h2>
-      <div class="grid2">
-        <div class="field"><label>准备降价（元）</label><input id="sd" inputmode="decimal" placeholder="0.00"></div>
-        <div class="field"><label>或 降价后目标售价（元）</label><input id="st" inputmode="decimal" value="${plain(price)}"></div>
-      </div>
-      <div class="pills" id="pills"></div>
-      <div class="cmp" id="cmp"></div>
-      <div class="row" style="margin-top:12px"><button id="reset">清空模拟</button></div>
-    </div>
-
     <div class="sec cost">
       <h2>采购明细 <span class="tag">成本</span></h2>
       ${has ? `<div class="itrow h"><span>采购商品</span><span class="r">单价</span><span class="r">数量</span><span class="r">小计</span></div>` +
@@ -975,7 +996,18 @@ function skuView(id) {
           <span class="r num">${yuan(i.unit_cents)}</span><span class="r num">× ${i.qty}</span><span class="r num">${yuan(i.unit_cents * i.qty)}</span></div>`).join("") +
         `<div class="row" style="justify-content:flex-end;margin-top:8px"><span class="small mute">采购总成本</span><b class="num" style="font-size:18px">${yuan(cost)}</b></div>`
       : `<div class="empty">这个 SKU 还没有采购明细</div>`}
-    </div>`;
+    </div>
+
+    <details class="sec sim">
+      <summary><span class="arrow">▸</span>降价模拟 <span class="tag">仅预览 · 不会改动数据</span></summary>
+      <div class="grid2">
+        <div class="field"><label>准备降价（元）</label><input id="sd" inputmode="decimal" placeholder="0.00"></div>
+        <div class="field"><label>或 降价后目标售价（元）</label><input id="st" inputmode="decimal" value="${plain(price)}"></div>
+      </div>
+      <div class="pills" id="pills"></div>
+      <div class="cmp" id="cmp"></div>
+      <div class="row" style="margin-top:12px"><button id="reset">清空模拟</button></div>
+    </details>`;
 
   function renderSim() {
     const before = price - cost, after = target - cost;
