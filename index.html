@@ -919,6 +919,38 @@ function syncDiscountMarker(pid) {
   const cut = getCut(pid);
   if (cut !== null && p.skus.some(k => k.price !== k.basePrice - cut)) setCut(pid, null);
 }
+/* 撤销上一步：每次改价前把该商品的价格状态存一份（最多 10 步），一键退回上一步价格，只存本机 */
+function priceState(pid) {
+  const p = products[pid]; if (!p) return null;
+  const ov = {};
+  for (const k of p.skus) { const v = getPriceOverride(k.id); if (v !== null) ov[k.id] = v; }
+  return {ov, d: getDiscount(pid), c: getCut(pid)};
+}
+function getUndoStack(pid) {
+  try { const a = JSON.parse(localStorage.getItem("undo:" + pid)); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function setUndoStack(pid, stack) {
+  try { if (!stack.length) localStorage.removeItem("undo:" + pid); else localStorage.setItem("undo:" + pid, JSON.stringify(stack)); } catch (e) {}
+}
+function pushUndo(pid, label) {
+  const s = priceState(pid); if (!s) return;
+  s.label = label;
+  const stack = getUndoStack(pid);
+  stack.push(s);
+  while (stack.length > 10) stack.shift();
+  setUndoStack(pid, stack);
+}
+function undoPrice(pid) {
+  const stack = getUndoStack(pid);
+  if (!stack.length) return null;
+  const s = stack.pop();
+  setUndoStack(pid, stack);
+  const p = products[pid]; if (!p) return null;
+  for (const k of p.skus) applyPrice(k.id, Object.prototype.hasOwnProperty.call(s.ov || {}, k.id) ? s.ov[k.id] : null);
+  setDiscount(pid, s.d === null || s.d === undefined ? null : s.d);
+  setCut(pid, s.c === null || s.c === undefined ? null : s.c);
+  return s;
+}
 let toastTimer;
 function toast(msg, err = false) {
   let el = $("#toast");
@@ -1004,6 +1036,7 @@ function productView(pid) {
   };
   const skus = p.skus.map(calc).sort(sorts[sortKey][0]);
   const zhe = getDiscount(pid), cut = getCut(pid), anyChanged = p.skus.some(k => k.overridden);
+  const undo = getUndoStack(pid);
   app.innerHTML = `
     <a class="back" href="#/">← 全部商品</a>
     <div class="bar"><h1 style="word-break:break-all">${esc(p.name)}</h1></div>
@@ -1021,7 +1054,7 @@ function productView(pid) {
         <span class="small mute">元</span>
         <button id="dca" class="primary">应用优惠</button>
       </div>
-      <div class="row" style="margin-top:10px"><button id="dzc" ${zhe !== null || cut !== null || anyChanged ? "" : "disabled"}>恢复原定售价</button></div>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap"><button id="dzc" ${zhe !== null || cut !== null || anyChanged ? "" : "disabled"}>恢复原定售价</button><button id="dzu" ${undo.length ? "" : "disabled"}>撤销上一步</button>${undo.length ? `<span class="small mute">上一步：${esc(undo[undo.length - 1].label || "改价")}</span>` : ""}</div>
       <div class="note" style="margin-top:8px">打折：所有 SKU 按 原定售价 × 折扣（保留两位小数）；优惠金额：所有 SKU 原定售价减同一金额。新价自动算利润；只保存在这台设备上。</div>
     </div>
     <div class="row" style="margin-bottom:12px"><span class="small mute">排序</span>
@@ -1040,11 +1073,13 @@ function productView(pid) {
   $("#dza").onclick = () => {
     const v = parseZhe($("#dz").value);
     if (v === null) return alert("请输入 0 到 10 之间的折扣，例如 8.5 表示 8.5 折");
+    pushUndo(pid, "打折 " + zheText(v) + " 折");
     applyProductDiscount(pid, v);
     productView(pid);
     toast("已按 " + zheText(v) + " 折更新本商品售价");
   };
   $("#dzc").onclick = () => {
+    pushUndo(pid, "恢复原定售价");
     clearProductDiscount(pid);
     productView(pid);
     toast("已恢复本商品原定售价");
@@ -1053,9 +1088,16 @@ function productView(pid) {
     const c = toCents($("#dc").value);
     if (c === null || c <= 0) return alert("请输入正确的优惠金额（元）");
     if (p.skus.some(k => k.basePrice - c <= 0)) return alert("优惠金额太大，有 SKU 的售价会变成 0 元或以下");
+    pushUndo(pid, "减 " + yuan(c));
     applyProductCut(pid, c);
     productView(pid);
     toast("已按每件减 " + yuan(c) + " 更新本商品售价");
+  };
+  $("#dzu").onclick = () => {
+    const s = undoPrice(pid);
+    if (!s) return;
+    productView(pid);
+    toast("已撤销上一步，价格回到之前");
   };
 }
 
@@ -1123,6 +1165,8 @@ function skuView(id) {
   const savePrice = () => {
     const c = toCents($("#np").value);
     if (c === null || c <= 0) return alert("请输入正确的售价");
+    const finalPrice = c === k.basePrice ? k.basePrice : c;
+    if (finalPrice !== k.price) pushUndo(k.pid, c === k.basePrice ? "手动恢复原定售价" : "手动改价 " + yuan(c));
     applyPrice(k.id, c);
     syncDiscountMarker(k.pid);
     const now = getSku(k.id);
@@ -1131,7 +1175,7 @@ function skuView(id) {
   };
   $("#nps").onclick = savePrice;
   $("#np").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); savePrice(); } };
-  $("#npr").onclick = () => { applyPrice(k.id, null); syncDiscountMarker(k.pid); skuView(id); toast("已恢复原定售价 " + yuan(k.basePrice)); };
+  $("#npr").onclick = () => { if (k.overridden) pushUndo(k.pid, "手动恢复原定售价"); applyPrice(k.id, null); syncDiscountMarker(k.pid); skuView(id); toast("已恢复原定售价 " + yuan(k.basePrice)); };
   renderSim();
 }
 route();
