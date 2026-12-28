@@ -919,7 +919,7 @@ function syncDiscountMarker(pid) {
   const cut = getCut(pid);
   if (cut !== null && p.skus.some(k => k.price !== k.basePrice - cut)) setCut(pid, null);
 }
-/* 撤销上一步：每次改价前把该商品的价格状态存一份（最多 10 步），一键退回上一步价格，只存本机 */
+/* 撤销：每次改价前把该商品的价格状态存一份（最多 10 步），点「撤销」逐步退回之前的价格，只存本机 */
 function priceState(pid) {
   const p = products[pid]; if (!p) return null;
   const ov = {};
@@ -1054,7 +1054,7 @@ function productView(pid) {
         <span class="small mute">元</span>
         <button id="dca" class="primary">应用优惠</button>
       </div>
-      <div class="row" style="margin-top:10px;flex-wrap:wrap"><button id="dzc" ${zhe !== null || cut !== null || anyChanged ? "" : "disabled"}>恢复原定售价</button><button id="dzu" ${undo.length ? "" : "disabled"}>撤销上一步</button>${undo.length ? `<span class="small mute">上一步：${esc(undo[undo.length - 1].label || "改价")}</span>` : ""}</div>
+      <div class="row" style="margin-top:10px;flex-wrap:wrap"><button id="dzc" ${zhe !== null || cut !== null || anyChanged ? "" : "disabled"}>恢复原定售价</button><button id="dzu" ${undo.length ? "" : "disabled"}>撤销</button>${undo.length ? `<span class="small mute">上次操作：${esc(undo[undo.length - 1].label || "改价")}</span>` : ""}</div>
       <div class="note" style="margin-top:8px">打折：所有 SKU 按 原定售价 × 折扣（保留两位小数）；优惠金额：所有 SKU 原定售价减同一金额。新价自动算利润；只保存在这台设备上。</div>
     </div>
     <div class="row" style="margin-bottom:12px"><span class="small mute">排序</span>
@@ -1097,7 +1097,7 @@ function productView(pid) {
     const s = undoPrice(pid);
     if (!s) return;
     productView(pid);
-    toast("已撤销上一步，价格回到之前");
+    toast("已撤销，价格回到之前");
   };
 }
 
