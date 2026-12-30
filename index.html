@@ -823,6 +823,20 @@ function profitBlock(profit, price, ok = true) {
   return `<div class="profit ${profit < 0 ? "neg" : "pos"}">${yuan(profit)}</div><div class="rate">利润率 ${rateOf(profit, price)}</div>`;
 }
 
+/* 净投产比：保底 = 售价 ÷ 利润；留利后 = 售价 ÷ (利润 - 想留利润)，保留两位小数四舍五入 */
+function roiText(priceCents, profitCents) {
+  if (!(profitCents > 0) || !(priceCents > 0)) return "—";
+  return (Math.round(priceCents * 100 / profitCents) / 100).toFixed(2);
+}
+/* 每个 SKU 的“想留利润”（分），只存本机；未设置返回 null */
+function getTargetProfit(skuId) {
+  try { const v = localStorage.getItem("targetProfit:" + skuId); if (v !== null && /^\d+$/.test(v)) return +v; } catch (e) {}
+  return null;
+}
+function setTargetProfit(skuId, cents) {
+  try { if (cents === null) localStorage.removeItem("targetProfit:" + skuId); else localStorage.setItem("targetProfit:" + skuId, String(cents)); } catch (e) {}
+}
+
 /* 数据整理：明细引用“采购商品库”，成本由库里的单价算出 */
 const catalog = DATA.catalog || [];
 const catMap = Object.fromEntries(catalog.map(c => [c.id, c]));
@@ -1067,6 +1081,7 @@ function productView(pid) {
         <div><div class="lbl">利润</div>${profitBlock(k.profit, k.price, k.has)}</div>
         ${k.has ? `<div class="room small ${k.room < 0 ? "" : "mute"}">${k.room < 0
           ? `<span class="chip bad">已低于最低利润 ${yuan(-k.room)}</span>` : `最多还能降 ${yuan(k.room)}`}</div>` : ""}
+        <div class="room small mute">保底净投产比 <span class="num" style="color:var(--ink);font-weight:600">${k.has ? roiText(k.price, k.profit) : "—"}</span></div>
       </a>`).join("") : `<div class="empty">这个商品下还没有 SKU</div>`}
     </div>`;
   $("#so").onchange = e => { sortKey = e.target.value; productView(pid); };
@@ -1106,6 +1121,8 @@ function skuView(id) {
   window.scrollTo(0, 0);
   const k = getSku(id), p = products[k.pid], minProfit = getMin();
   const price = k.price, cost = k.cost, has = k.has;
+  const profit = price - cost;
+  const savedKeep = getTargetProfit(k.id);
   let target = price;
   app.innerHTML = `
     <a class="back" href="#/p/${p.id}">← ${esc(p.name)}</a>
@@ -1121,6 +1138,19 @@ function skuView(id) {
         <button id="npr" ${k.overridden ? "" : "disabled"}>恢复原定售价</button>
       </div>
       <div class="note" style="margin-top:6px">原定售价 ${yuan(k.basePrice)}；改价只保存在这台设备上，恢复后按原定售价计算。</div>
+    </div>
+
+    <div class="sec" style="background:var(--card)">
+      <h2>净投产比 <span class="tag">保底 = 售价 ÷ 利润</span></h2>
+      <div class="grid2">
+        <div><div class="small mute">保底净投产比</div><div class="num big" id="roiBase">${has ? roiText(price, profit) : "—"}</div></div>
+        <div><div class="small mute">留利后要设置的净投产比</div><div class="num big" id="roiNeed">—</div></div>
+      </div>
+      <div class="priceedit">
+        <div class="field"><label>想留利润（元/件）</label><input id="rk" inputmode="decimal" placeholder="如 10" value="${savedKeep !== null ? plain(savedKeep) : ""}"></div>
+        <button id="rkc">清空</button>
+      </div>
+      <div class="note" id="roiHint" style="margin-top:6px"></div>
     </div>
 
     <div class="sec cost">
@@ -1162,6 +1192,28 @@ function skuView(id) {
   $("#sd").oninput = () => { const c = toCents($("#sd").value || "0"); if (c === null) return; target = price - c; $("#st").value = plain(target); renderSim(); };
   $("#st").oninput = () => { const c = toCents($("#st").value); if (c === null) return; target = c; $("#sd").value = plain(price - c); renderSim(); };
   $("#reset").onclick = () => { target = price; $("#sd").value = ""; $("#st").value = plain(price); renderSim(); };
+  function renderRoi() {
+    const raw = $("#rk").value.trim();
+    const keep = toCents(raw);
+    const out = $("#roiNeed"), hint = $("#roiHint");
+    if (!has) { out.textContent = "—"; hint.textContent = "未填采购成本，无法计算净投产比。"; return; }
+    if (profit <= 0) { out.textContent = "—"; hint.textContent = "当前利润 " + yuan(profit) + "，无法计算净投产比。"; return; }
+    if (raw === "") { out.textContent = "—"; hint.textContent = "输入想留利润后，这里显示需要设置的净投产比；不想留利时按保底值设置即可。"; return; }
+    if (keep === null) { out.textContent = "—"; hint.textContent = "请输入正确的留利金额（元）。"; return; }
+    if (keep < 0) { out.textContent = "—"; hint.textContent = "留利不能是负数。"; return; }
+    if (keep >= profit) { out.textContent = "—"; hint.textContent = "留利要小于当前利润 " + yuan(profit) + "。"; return; }
+    const remain = profit - keep;
+    const roi = roiText(price, remain);
+    out.textContent = roi;
+    hint.textContent = "想留 " + yuan(keep) + "，剩 " + yuan(remain) + "；" + yuan(price) + " ÷ " + yuan(remain) + " = " + roi + "。";
+  }
+  $("#rk").oninput = () => {
+    const raw = $("#rk").value.trim();
+    if (raw === "") setTargetProfit(k.id, null);
+    else { const c = toCents(raw); if (c !== null) setTargetProfit(k.id, c); }
+    renderRoi();
+  };
+  $("#rkc").onclick = () => { $("#rk").value = ""; setTargetProfit(k.id, null); renderRoi(); };
   const savePrice = () => {
     const c = toCents($("#np").value);
     if (c === null || c <= 0) return alert("请输入正确的售价");
@@ -1177,6 +1229,7 @@ function skuView(id) {
   $("#np").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); savePrice(); } };
   $("#npr").onclick = () => { if (k.overridden) pushUndo(k.pid, "手动恢复原定售价"); applyPrice(k.id, null); syncDiscountMarker(k.pid); skuView(id); toast("已恢复原定售价 " + yuan(k.basePrice)); };
   renderSim();
+  renderRoi();
 }
 route();
 </script>
